@@ -1,0 +1,58 @@
+databases:
+  - name: glow-salon-db
+    plan: free
+    databaseName: glow_salon
+    user: glow_user
+
+services:
+  # 1. Express.js + PostgreSQL Backend API
+  - type: web
+    name: glow-salon-api
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm run start:server
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        fromDatabase:
+          name: glow-salon-db
+          property: connectionString
+      - key: JWT_SECRET
+        generateValue: true
+
+  # 2. Next.js User-Side Web Frontend
+  - type: web
+    name: glow-salon-web
+    runtime: node
+    plan: free
+    buildCommand: npm install && npm run build
+    startCommand: npm run start
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: EXPRESS_URL
+        fromService:
+          type: web
+          name: glow-salon-api
+          envVarKey: RENDER_EXTERNAL_URL
+
+  # 3. Standalone Admin Web Panel (Static Web Site)
+  - type: web
+    name: glow-salon-admin
+    runtime: static
+    buildCommand: npm --prefix admin-app install && npm --prefix admin-app run build
+    staticPublishPath: admin-app/dist
+    envVars:
+      - key: VITE_API_URL
+        fromService:
+          type: web
+          name: glow-salon-api
+          envVarKey: RENDER_EXTERNAL_URL
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+
